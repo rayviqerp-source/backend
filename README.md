@@ -13,11 +13,24 @@ visit → digital service report → OEM review → closure**.
 
 ## Status
 
-This repository is the landing place for the backend service. The frontend
-currently runs in demo mode: all state lives in a client-side store
-(`frontend/lib/store.tsx` + `frontend/lib/seed.ts`) persisted to
-`localStorage`. The API contracts below are the target that the backend must
-implement so the demo store can be swapped for real endpoints.
+This repository hosts the RAYVIQ API. The frontend currently runs in demo
+mode: all state lives in a client-side store (`frontend/lib/store.tsx` +
+`frontend/lib/seed.ts`) persisted to `localStorage`. The API contracts below
+are the target that the backend must implement so the demo store can be
+swapped for real endpoints.
+
+The **inverter repair service request** module is already implemented against
+those contracts — see [`docs/repair-requests-api.md`](docs/repair-requests-api.md).
+
+## Stack
+
+| Concern | Choice |
+| --- | --- |
+| Runtime | Node.js 20+ (ESM) |
+| HTTP | Express 4 |
+| Persistence | MongoDB via Mongoose 8 |
+| Auth | JWT access + refresh tokens (`jsonwebtoken`) |
+| Uploads | Cloudinary (repair photos) |
 
 ## Planned API surface
 
@@ -31,6 +44,8 @@ implement so the demo store can be swapped for real endpoints.
 | Visits | `GET /visits`, `POST /visits/:id/check-in`, `POST /visits/:id/report` |
 | AMC | `GET /amc/contracts`, `POST /amc/contracts`, `GET /amc/visits` |
 | OEM | `GET /oem/products`, `GET /oem/customers`, `GET /oem/reports` |
+| Inverter repair | `GET /repair-companies`, `PATCH /repair-companies/:id`, `GET /repair-requests`, `POST /repair-requests`, `GET /repair-requests/:id`, `POST /repair-requests/:id/respond`, `PATCH /repair-requests/:id/status` |
+| Uploads | `POST /uploads/photo` |
 | Notifications | `GET /notifications`, `POST /notifications/:id/read` |
 | Audit | `GET /audit`, `GET /timeline/:entityType/:entityId` |
 
@@ -40,7 +55,9 @@ implement so the demo store can be swapped for real endpoints.
   roles (`customer`, `engineer`, `vendor`, `oem`, `admin`).
 - **Status machine** — ticket and assignment transitions are enforced exactly
   as in `frontend/lib/constants.ts` (`TICKET_TRANSITIONS`); invalid
-  transitions must be rejected by the server.
+  transitions must be rejected by the server. The repair module follows the
+  same rule with `REPAIR_REQUEST_TRANSITIONS`
+  (`pending → accepted → in_progress → completed`, `rejected` terminal).
 - **Audit trail** — every state change writes an append-only audit entry and a
   timeline event, matching the demo behaviour in `frontend/lib/store.tsx`.
 - **Errors** — RFC 7807 style problem details, `4xx` for validation,
@@ -48,11 +65,18 @@ implement so the demo store can be swapped for real endpoints.
 
 ## Conventions for this repo
 
-- Keep secrets out of git — `.env` files are ignored.
+- Keep secrets out of git — `.env` files are ignored (`.env.example` is not).
 - One service per folder; migrations live next to the code they belong to.
 - Open a pull request for every change; `main` stays deployable.
 
 ## Getting started
 
-The service stack is still being finalised. Once the runtime is picked, this
-section will be replaced with the actual bootstrap commands.
+```bash
+npm install
+cp .env.example .env   # fill in MONGO_URI, JWT_SECRET and the Cloudinary keys
+npm run seed           # seeds the repair companies, customers and demo requests
+npm run dev            # http://localhost:4000/api
+```
+
+`GET /api/health` is the liveness probe.
+

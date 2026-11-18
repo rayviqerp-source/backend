@@ -108,6 +108,7 @@ function toCompanyView(company) {
     serviceModes: company.serviceModes ?? [],
     avgTurnaround: company.avgTurnaround ?? "",
     jobsCompleted: company.jobsCompleted ?? 0,
+    image: company.image || undefined,
   };
 }
 

@@ -12,14 +12,14 @@ export const DEMO_IDENTITIES = [
     role: "vendor",
     name: "Neha Verma",
     companyId: "SP-01",
-    description: "Partner Manager · BrightField Services",
+    description: "Partner Manager · Sunce Renewable",
   },
   {
     subject: "USR-04",
     role: "engineer",
     name: "Vikram Singh",
     companyId: "SP-01",
-    description: "Field Engineer · BrightField Services",
+    description: "Field Engineer · Sunce Renewable",
   },
   {
     subject: "USR-06",

@@ -24,6 +24,8 @@ const servicePartnerSchema = new mongoose.Schema(
     serviceModes: { type: [String], default: [] },
     avgTurnaround: { type: String, default: "" },
     jobsCompleted: { type: Number, default: 0, min: 0 },
+    /* Bundled logo image served on the public repair vendor card */
+    image: { type: String, default: "" },
     /* Hosted URL (or data URL in the local demo) of the company logo */
     logoUrl: { type: String, default: "" },
   },

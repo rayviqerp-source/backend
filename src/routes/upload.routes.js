@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { uploadPhoto } from "../controllers/upload.controller.js";
+import { uploadCompanyLogo, uploadPhoto } from "../controllers/upload.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -10,4 +10,11 @@ uploadRouter.post(
   authenticate,
   requireRole("customer", "vendor", "admin"),
   asyncHandler(uploadPhoto),
+);
+
+uploadRouter.post(
+  "/logo",
+  authenticate,
+  requireRole("vendor", "admin"),
+  asyncHandler(uploadCompanyLogo),
 );

@@ -52,8 +52,9 @@ The token carries the role claims documented in the repository README:
 | `admin` | Read every request, manage the repair directory |
 | `oem` | No access to repair requests (`403`) |
 
-All requests except `/api/health` and `/api/auth/*` need
-`Authorization: Bearer <token>`.
+All requests except `/api/health`, `/api/auth/*` and the public repair
+directory (`GET /api/repair-companies*` — guests browse vendors without
+signing in) need `Authorization: Bearer <token>`.
 
 ---
 
@@ -84,9 +85,10 @@ the customer sees it on their tracker.
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/repair-companies` | any authenticated role | List repair companies. Only `active` companies that offer repair work are returned unless the caller is an admin and passes `?includeInactive=true`. Filters: `q`, `city`, `serviceMode`. |
-| `GET` | `/api/repair-companies/:companyId` | any authenticated role | One repair company. |
-| `PATCH` | `/api/repair-companies/:companyId` | admin | Manage the directory entry — `status` (`active` / `inactive`), `avgTurnaround`, `repairSpecialities`, `brandsServiced`, `serviceModes`, `rating`. |
+| `GET` | `/api/repair-companies` | **public — no auth** | List repair companies. Only `active` companies that offer repair work are returned unless an admin passes `?includeInactive=true`. Filters: `q`, `city`, `serviceMode`. Guests and signed-in users get the same listing. |
+| `GET` | `/api/repair-companies/:companyId` | **public — no auth** | One repair company (including its `logoUrl`). |
+| `PATCH` | `/api/repair-companies/:companyId` | admin | Manage the directory entry — `status` (`active` / `inactive`), `avgTurnaround`, `repairSpecialities`, `brandsServiced`, `serviceModes`, `rating`, `logoUrl`. |
+| `PATCH` | `/api/repair-companies/:companyId/logo` | owning vendor / admin | Save the hosted company `logoUrl` returned by `/api/uploads/logo`. Vendors may only update their own company. |
 
 ### Repair requests
 
@@ -103,6 +105,7 @@ the customer sees it on their tracker.
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
 | `POST` | `/api/uploads/photo` | customer / vendor / admin | Store a repair photo on Cloudinary. Body: `{ "name": "inverter.jpg", "dataUrl": "data:image/jpeg;base64,…" }`. Returns the `attachment` descriptor to pass to the request payload. Returns `503` when Cloudinary credentials are not configured. |
+| `POST` | `/api/uploads/logo` | vendor / admin | Store a company logo under `rayviq/company-logos`. Body: `{ "name": "logo.png", "dataUrl": "data:image/png;base64,…", "partnerId": "SP-01" }`. Returns `{ logoUrl, logo }`; pass `logoUrl` to `PATCH /api/repair-companies/:companyId/logo`. Returns `503` when Cloudinary credentials are not configured. |
 
 ### Health
 

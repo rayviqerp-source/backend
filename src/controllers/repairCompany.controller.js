@@ -1,18 +1,18 @@
 import { ServicePartner } from "../models/servicePartner.model.js";
-import { notFoundProblem } from "../utils/problem.js";
+import { forbiddenProblem, notFoundProblem } from "../utils/problem.js";
 
 /**
  * GET /api/repair-companies
  *
- * The repair directory. Customers and service partners only ever see the
- * companies that are listed (active) and that actually offer repair work;
- * admins may include suspended companies with `?includeInactive=true`.
+ * The repair directory is public — unauthenticated visitors may browse the
+ * same active companies as signed-in users. Admins may additionally include
+ * suspended companies with `?includeInactive=true`.
  */
 export async function listCompanies(req, res) {
   const { q, city, serviceMode, includeInactive } = req.query;
 
   const filter = {};
-  if (req.auth.role !== "admin" || includeInactive !== "true") {
+  if (req.auth?.role !== "admin" || includeInactive !== "true") {
     filter.status = "active";
   }
   if (city) filter.city = new RegExp(`^${escapeRegExp(city)}$`, "i");
@@ -53,7 +53,7 @@ export async function updateCompany(req, res) {
     throw notFoundProblem(`No repair company with id "${req.params.companyId}".`, req.originalUrl);
   }
 
-  const { status, avgTurnaround, repairSpecialities, brandsServiced, serviceModes, rating } =
+  const { status, avgTurnaround, repairSpecialities, brandsServiced, serviceModes, rating, logoUrl } =
     req.body ?? {};
 
   if (status !== undefined) company.status = status;
@@ -62,7 +62,29 @@ export async function updateCompany(req, res) {
   if (brandsServiced !== undefined) company.brandsServiced = brandsServiced;
   if (serviceModes !== undefined) company.serviceModes = serviceModes;
   if (rating !== undefined) company.rating = rating;
+  if (logoUrl !== undefined) company.logoUrl = logoUrl;
 
+  await company.save();
+
+  return res.json(toCompanyView(company.toObject()));
+}
+
+/**
+ * PATCH /api/repair-companies/:companyId/logo  (owning vendor / admin)
+ *
+ * Saves the hosted logo reference after the image has been uploaded through
+ * POST /api/uploads/logo. A vendor may only change its own company's logo.
+ */
+export async function updateCompanyLogo(req, res) {
+  const company = await ServicePartner.findOne({ partnerId: req.params.companyId });
+  if (!company) {
+    throw notFoundProblem(`No repair company with id "${req.params.companyId}".`, req.originalUrl);
+  }
+  if (req.auth.role !== "admin" && req.auth.companyId !== req.params.companyId) {
+    throw forbiddenProblem("You can only update your own company's logo.", req.originalUrl);
+  }
+
+  company.logoUrl = String(req.body.logoUrl ?? "").trim();
   await company.save();
 
   return res.json(toCompanyView(company.toObject()));
@@ -71,6 +93,7 @@ export async function updateCompany(req, res) {
 function toCompanyView(company) {
   return {
     companyId: company.partnerId,
+    logoUrl: company.logoUrl || undefined,
     name: company.name,
     contactName: company.contactName,
     phone: company.phone,

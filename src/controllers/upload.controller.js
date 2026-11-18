@@ -1,4 +1,4 @@
-import { uploadRepairPhoto } from "../config/cloudinary.js";
+import { uploadCompanyLogo as storeCompanyLogo, uploadRepairPhoto } from "../config/cloudinary.js";
 import { unprocessableProblem } from "../utils/problem.js";
 
 /**
@@ -38,4 +38,42 @@ export async function uploadPhoto(req, res) {
   });
 
   return res.status(201).json({ attachment });
+}
+
+/**
+ * POST /api/uploads/logo
+ *
+ * Stores a company logo and returns its hosted URL. The vendor panel sends
+ * `{ name, dataUrl, partnerId }`; the returned `logoUrl` is then saved on the
+ * ServicePartner record via PATCH /api/repair-companies/:companyId/logo.
+ */
+export async function uploadCompanyLogo(req, res) {
+  const name = String(req.body?.name ?? "").trim();
+  const dataUrl = String(req.body?.dataUrl ?? "").trim();
+  const partnerId = String(req.body?.partnerId ?? "").trim();
+
+  if (!name) {
+    throw unprocessableProblem("A file name is required.", req.originalUrl, "missing_name");
+  }
+  if (!dataUrl.startsWith("data:image/")) {
+    throw unprocessableProblem(
+      "Send the logo as an image data URL (data:image/png;base64,…).",
+      req.originalUrl,
+      "invalid_data_url",
+    );
+  }
+
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const buffer = Buffer.from(base64, "base64");
+  if (!buffer.length) {
+    throw unprocessableProblem("The uploaded logo is empty.", req.originalUrl, "empty_file");
+  }
+
+  const logo = await storeCompanyLogo({
+    buffer,
+    filename: name,
+    partnerId: partnerId || req.auth.companyId || req.auth.subject,
+  });
+
+  return res.status(201).json({ logoUrl: logo.url, logo });
 }

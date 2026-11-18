@@ -45,3 +45,36 @@ export async function uploadRepairPhoto({ buffer, filename, customerId }) {
     uploadedAt: new Date().toISOString(),
   };
 }
+
+/**
+ * Uploads a repair company logo into its own Cloudinary folder so it is not
+ * mixed with request evidence photos. Returns the hosted URL stored on the
+ * ServicePartner record and served publicly in the repair directory.
+ */
+export async function uploadCompanyLogo({ buffer, filename, partnerId }) {
+  if (!uploadsEnabled) {
+    const error = new Error("Logo uploads are not configured on this deployment.");
+    error.status = 503;
+    error.code = "uploads_unavailable";
+    throw error;
+  }
+
+  const result = await new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "rayviq/company-logos",
+        resource_type: "image",
+        public_id: `logo-${partnerId}-${Date.now()}`,
+      },
+      (err, result) => (err ? reject(err) : resolve(result)),
+    );
+    stream.end(buffer);
+  });
+
+  return {
+    name: filename,
+    url: result.secure_url,
+    sizeKb: Math.round((result.bytes ?? 0) / 1024),
+    uploadedAt: new Date().toISOString(),
+  };
+}

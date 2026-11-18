@@ -24,6 +24,8 @@ const servicePartnerSchema = new mongoose.Schema(
     serviceModes: { type: [String], default: [] },
     avgTurnaround: { type: String, default: "" },
     jobsCompleted: { type: Number, default: 0, min: 0 },
+    /* Hosted URL (or data URL in the local demo) of the company logo */
+    logoUrl: { type: String, default: "" },
   },
   { timestamps: true, collection: "service_partners" },
 );

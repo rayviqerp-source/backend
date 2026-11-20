@@ -38,6 +38,7 @@ const contactSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true },
+    company: { type: String, default: "", trim: true },
     email: { type: String, trim: true, lowercase: true },
     address: { type: String, required: true, trim: true },
     city: { type: String, required: true, trim: true },
@@ -49,6 +50,12 @@ const contactSchema = new mongoose.Schema(
 
 const inverterSchema = new mongoose.Schema(
   {
+    /** Equipment family — the field is named `inverter` for data compatibility. */
+    productType: {
+      type: String,
+      enum: ["inverter", "battery", "other"],
+      default: "inverter",
+    },
     brand: { type: String, required: true, trim: true },
     model: { type: String, trim: true },
     capacityKw: { type: Number, min: 0, max: 1000 },

@@ -1,7 +1,7 @@
 # Inverter Repair Service Request API
 
-The inverter repair module lets a customer send a repair request to a company
-that provides inverter repair services, lets that company accept or decline
+The repair module lets a customer send a repair request to a company
+that provides repair services, lets that company accept or decline
 it, and lets both sides track the job to completion.
 
 It reuses the platform's existing entities instead of introducing a parallel
@@ -117,6 +117,11 @@ the customer sees it on their tracker.
 
 ## Creating a request
 
+`inverter.productType` is optional and accepts `inverter` (default), `battery`
+or `other`. The object key stays `inverter` for backwards compatibility; it
+holds the equipment details for any supported product family. Brands and fault
+categories are chosen by the client to match the product type.
+
 ```http
 POST /api/repair-requests
 Authorization: Bearer <customer token>
@@ -134,6 +139,7 @@ Content-Type: application/json
     "pincode": "380015"
   },
   "inverter": {
+    "productType": "inverter",
     "brand": "Voltrix",
     "model": "VTX-3P-60K",
     "capacityKw": 60,
@@ -171,7 +177,7 @@ Response (`201`):
       "actorRole": "customer",
       "type": "created",
       "title": "Repair request raised",
-      "detail": "Voltrix inverter — Inverter tripping frequently",
+      "detail": "Inverter · Voltrix — Inverter tripping frequently",
       "toStatus": "pending"
     }
   ],

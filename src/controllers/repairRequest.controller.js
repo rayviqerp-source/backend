@@ -9,6 +9,11 @@ import {
 } from "../utils/problem.js";
 
 const ADMIN_ROLES = ["admin"];
+const PRODUCT_TYPE_LABELS = {
+  inverter: "Inverter",
+  battery: "Battery",
+  other: "Other equipment",
+};
 
 /**
  * GET /api/repair-requests
@@ -116,6 +121,7 @@ export async function createRequest(req, res) {
     contact: {
       name: body.contact.name,
       phone: body.contact.phone,
+      company: body.contact.company ?? "",
       email: body.contact.email,
       address: body.contact.address,
       city: body.contact.city,
@@ -123,6 +129,7 @@ export async function createRequest(req, res) {
       pincode: body.contact.pincode ?? customer.pincode,
     },
     inverter: {
+      productType: body.inverter.productType ?? "inverter",
       brand: body.inverter.brand,
       model: body.inverter.model,
       capacityKw: body.inverter.capacityKw,
@@ -145,7 +152,7 @@ export async function createRequest(req, res) {
         actorRole: "customer",
         type: "created",
         title: "Repair request raised",
-        detail: `${body.inverter.brand} inverter — ${body.problem.category}`,
+        detail: `${PRODUCT_TYPE_LABELS[body.inverter.productType ?? "inverter"] ?? "Equipment"} · ${body.inverter.brand} — ${body.problem.category}`,
         toStatus: "pending",
       },
     ],

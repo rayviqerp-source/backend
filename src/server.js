@@ -7,7 +7,9 @@ async function start() {
   try {
     await connectDb();
   } catch (error) {
-    console.error("[db] connection failed:", error.message);
+    console.error(
+      `[db] connection failed (${error.name}${error.code ? ` / ${error.code}` : ""}): ${error.message}`,
+    );
     process.exit(1);
   }
 

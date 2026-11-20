@@ -29,6 +29,11 @@ export const env = {
     apiSecret: process.env.CLOUDINARY_API_SECRET ?? "",
   },
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
+  /* Google Sign-In client ID. Optional so existing deployments still boot. */
+  googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
+  /* Text assistant — Google Gemini, server-side only, never sent to the browser. */
+  geminiApiKey: process.env.GEMINI_API_KEY ?? "",
+  geminiModel: process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite",
 };
 
 /** True when the Cloudinary credentials needed for photo uploads are set. */

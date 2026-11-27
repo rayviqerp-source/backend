@@ -15,7 +15,10 @@ import { forbiddenProblem, unauthorizedProblem } from "../utils/problem.js";
 export const ROLES = ["customer", "engineer", "vendor", "oem", "admin"];
 
 export function signAccessToken(payload) {
-  return jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+  /* Explicit type so access and refresh tokens can never be interchanged. */
+  return jwt.sign({ ...payload, typ: "access" }, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn,
+  });
 }
 
 export function signRefreshToken(payload) {
@@ -42,13 +45,15 @@ export function authenticate(req, _res, next) {
   }
 
   try {
-    const claims = verifyToken(token);
+    const claims = verifyToken(token, "access");
     req.auth = {
       subject: claims.sub,
       role: claims.role,
       name: claims.name,
       customerId: claims.customerId,
       companyId: claims.companyId,
+      /* OEM tenant identity for scoped authorization; undefined for others. */
+      oemCompanyId: claims.oemCompanyId,
     };
     return next();
   } catch {

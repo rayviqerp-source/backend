@@ -33,6 +33,18 @@ const userSchema = new mongoose.Schema(
       ],
     },
     company: { type: String, trim: true, default: "" },
+    /**
+     * Canonical OEM company id assigned from a verified invitation only.
+     * Never accepted from a client payload.
+     */
+    oemCompanyId: { type: String, index: true, sparse: true, trim: true },
+    /** Membership state; only "active" grants an OEM company claim in JWTs. */
+    membershipStatus: {
+      type: String,
+      enum: ["active", "pending", "suspended"],
+      index: true,
+      sparse: true,
+    },
     phone: { type: String, trim: true, default: "" },
     city: { type: String, trim: true, default: "" },
     state: { type: String, trim: true, default: "" },

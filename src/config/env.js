@@ -29,6 +29,9 @@ export const env = {
     apiSecret: process.env.CLOUDINARY_API_SECRET ?? "",
   },
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
+  /* A stored engineer GPS reading older than this is treated as stale and is
+     excluded from nearest-engineer search and manual assignment. */
+  locationStaleMinutes: Number(process.env.ENGINEER_LOCATION_STALE_MINUTES ?? 15),
   /* Google Sign-In client ID. Optional so existing deployments still boot. */
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
   /* Text assistant — Google Gemini, server-side only, never sent to the browser. */

@@ -1,9 +1,11 @@
 import { Customer } from "../models/customer.model.js";
 import { User } from "../models/user.model.js";
+import { OemInvitation } from "../models/oemInvitation.model.js";
 import { findDemoIdentity } from "../data/demoIdentities.js";
 import { env } from "../config/env.js";
 import { signAccessToken, signRefreshToken, verifyToken } from "../middleware/auth.js";
 import { hashPassword, verifyPassword } from "../utils/password.js";
+import { hashInvitationToken } from "./oemCompany.controller.js";
 import { conflictProblem, unauthorizedProblem, validationProblem } from "../utils/problem.js";
 
 /** Map a workspace role onto the token role the API authorises against. */
@@ -41,13 +43,21 @@ export async function login(req, res) {
       if (!verifyPassword(password, user.passwordHash)) {
         throw unauthorizedProblem("The password is incorrect.");
       }
+      const tokenRole = TOKEN_ROLE[user.role] ?? "oem";
       return res.json(
         issueTokens({
           subject: user.id,
-          role: TOKEN_ROLE[user.role] ?? "oem",
+          role: tokenRole,
           name: user.name,
           platformRole: user.role,
           company: user.company,
+          /* Company claim only for an active, invitation-verified member.
+             Pending / suspended / legacy accounts get no OEM access. */
+          ...(tokenRole === "oem" &&
+          user.membershipStatus === "active" &&
+          user.oemCompanyId
+            ? { oemCompanyId: user.oemCompanyId }
+            : {}),
         }),
       );
     }
@@ -94,7 +104,9 @@ export async function refresh(req, res) {
     throw unauthorizedProblem("The refresh token is invalid or has expired.");
   }
 
-  const { typ, ...payload } = claims;
+  /* Strip all JWT-issued metadata before re-signing (exp/iat would conflict
+     with the new expiresIn), keeping only the application claims. */
+  const { typ, iat, exp, ...payload } = claims;
   return res.json({
     token: signAccessToken(payload),
     expiresIn: process.env.JWT_EXPIRES_IN ?? "2h",
@@ -177,6 +189,10 @@ function issueTokens(identity) {
   if (identity.companyId) payload.companyId = identity.companyId;
   if (identity.platformRole) payload.platformRole = identity.platformRole;
   if (identity.company) payload.company = identity.company;
+  /* Only OEM tokens carry the company identity used for scoped authorization. */
+  if (identity.role === "oem" && identity.oemCompanyId) {
+    payload.oemCompanyId = identity.oemCompanyId;
+  }
 
   return {
     token: signAccessToken(payload),
@@ -189,6 +205,7 @@ function issueTokens(identity) {
       companyId: identity.companyId ?? null,
       platformRole: identity.platformRole ?? null,
       company: identity.company ?? null,
+      oemCompanyId: identity.role === "oem" ? (identity.oemCompanyId ?? null) : null,
     },
   };
 }
@@ -206,23 +223,69 @@ export async function register(req, res) {
   const password = String(req.body?.password ?? "");
   const role = String(req.body?.role ?? "oem_admin");
   const company = String(req.body?.company ?? "").trim();
+  const invitationToken = String(req.body?.invitationToken ?? "").trim();
 
   const errors = {};
   if (name.length < 2) errors.name = "Enter your full name.";
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) errors.email = "Enter a valid email.";
   if (password.length < 8) errors.password = "Use at least 8 characters.";
   if (!Object.hasOwn(TOKEN_ROLE, role)) errors.role = "Choose a valid role.";
+  const tokenRoleForRegistration = TOKEN_ROLE[role];
+  if (tokenRoleForRegistration === "oem" && !invitationToken) {
+    errors.invitationToken = "An OEM invitation token is required.";
+  }
   if (Object.keys(errors).length) throw validationProblem("Check the highlighted fields.", errors, req.originalUrl);
 
   const emailTaken = await User.findOne({ email });
   if (emailTaken) throw conflictProblem("An account with this email already exists.", req.originalUrl, "email_taken");
+
+  /* Resolve and atomically consume the invitation for OEM registrations. */
+  let invitation = null;
+  if (tokenRoleForRegistration === "oem") {
+    const tokenHash = hashInvitationToken(invitationToken);
+    invitation = await OemInvitation.findOne({
+      tokenHash,
+      used: false,
+      expiresAt: { $gt: new Date() },
+    });
+    if (
+      !invitation ||
+      invitation.email.toLowerCase() !== email.toLowerCase() ||
+      invitation.role !== role
+    ) {
+      throw validationProblem(
+        "The invitation is invalid, expired or does not match this email and role.",
+        { invitationToken: "Invalid invitation." },
+        req.originalUrl,
+      );
+    }
+    /* Single-use claim — a concurrent second use finds used: true. */
+    const claimed = await OemInvitation.findOneAndUpdate(
+      { tokenHash, used: false },
+      { $set: { used: true } },
+      { new: true },
+    );
+    if (!claimed) {
+      throw validationProblem("This invitation has already been used.", {
+        invitationToken: "Invitation already used.",
+      }, req.originalUrl);
+    }
+  }
 
   const user = await User.create({
     name,
     email,
     passwordHash: hashPassword(password),
     role,
-    company,
+    /* Company label is informational for OEM users; identity comes from the
+       invitation-linked company record, never from this client field. */
+    company: tokenRoleForRegistration === "oem" ? "" : company,
+    ...(invitation
+      ? {
+          oemCompanyId: invitation.companyId,
+          membershipStatus: "active",
+        }
+      : {}),
     phone: String(req.body?.phone ?? "").trim(),
     city: String(req.body?.city ?? "").trim(),
     state: String(req.body?.state ?? "").trim(),
@@ -235,6 +298,7 @@ export async function register(req, res) {
       name: user.name,
       platformRole: user.role,
       company: user.company,
+      oemCompanyId: user.oemCompanyId,
     }),
   );
 }

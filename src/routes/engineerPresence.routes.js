@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  getMyPresence,
   listEngineerLocations,
   updateMyAvailability,
   updateMyLocation,
@@ -21,6 +22,13 @@ const requiredLongitude = (value) => {
 };
 
 engineerPresenceRouter.use(authenticate);
+
+/** Engineer reads their own presence (matches frontend GET /me/location). */
+engineerPresenceRouter.get(
+  "/me/location",
+  requireRole("engineer"),
+  asyncHandler(getMyPresence),
+);
 
 /** Engineers only ever update their own presence — id comes from the JWT. */
 engineerPresenceRouter.patch(

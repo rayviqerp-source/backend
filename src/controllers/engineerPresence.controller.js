@@ -57,3 +57,10 @@ export async function listEngineerLocations(_req, res) {
   const docs = await EngineerPresence.find().sort({ engineerUserId: 1 }).lean();
   return res.json({ count: docs.length, engineers: docs.map(toView) });
 }
+
+/** GET /api/engineers/me/location — the signed-in engineer's own presence. */
+export async function getMyPresence(req, res) {
+  const doc = await EngineerPresence.findOne({ engineerUserId: req.auth.subject }).lean();
+  if (!doc) return res.json(toView({ engineerUserId: req.auth.subject, availability: "offline" }));
+  return res.json(toView(doc));
+}

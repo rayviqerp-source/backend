@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { assistantRouter } from "./assistant.routes.js";
 import { authRouter } from "./auth.routes.js";
+import { conversationRouter } from "./conversation.routes.js";
 import { billingRouter } from "./billing.routes.js";
 import { engineerPresenceRouter } from "./engineerPresence.routes.js";
 import { oemCompanyRouter } from "./oemCompany.routes.js";
@@ -14,6 +15,8 @@ export const apiRouter = Router();
 apiRouter.use("/auth", authRouter);
 /* AMC, pricing and billing (Admin-managed catalogue, company-scoped records). */
 apiRouter.use("/billing", billingRouter);
+/* AI Copilot conversations — owner-scoped by the verified JWT. */
+apiRouter.use("/conversations", conversationRouter);
 /* Phase 3 — engineer GPS location and availability. */
 apiRouter.use("/engineers", engineerPresenceRouter);
 /* Phase 1 — OEM company identity (Platform Admin only). */

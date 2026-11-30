@@ -1,5 +1,6 @@
 import dns from "node:dns";
 import { env } from "../config/env.js";
+import { buildAssistantContext } from "../services/assistant-context.js";
 import { problem } from "../utils/problem.js";
 
 // Google's host resolves to AAAA records first; on networks without working
@@ -47,13 +48,8 @@ async function fetchWithRetry(url, options) {
   throw lastError;
 }
 
-/**
- * POST /api/assistant/message
- *
- * Text-only chat. Conversation history is supplied by the browser (last 20
- * turns) so context is kept for the session; the API key stays on the server.
- */
-export async function message(req, res) {
+/** Call Gemini with a system prompt and history. Key stays server-side. */
+async function generateReply(systemText, history, messageText) {
   if (!env.geminiApiKey) {
     throw aiProblem(
       503,
@@ -63,16 +59,15 @@ export async function message(req, res) {
     );
   }
 
-  const role = typeof req.body.role === "string" ? req.body.role.slice(0, 80) : "";
   // Gemini uses "model" for assistant turns; keep the browser's history shape
   // unchanged and translate only at the provider boundary.
-  const contents = (req.body.history ?? [])
+  const contents = (history ?? [])
     .slice(-20)
     .map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.text }],
+      parts: [{ text: String(m.text ?? "").slice(0, 4000) }],
     }));
-  contents.push({ role: "user", parts: [{ text: req.body.message }] });
+  contents.push({ role: "user", parts: [{ text: messageText }] });
 
   let response;
   try {
@@ -85,15 +80,7 @@ export async function message(req, res) {
           "x-goog-api-key": env.geminiApiKey,
         },
         body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: role
-                  ? `${SYSTEM_PROMPT}\n\nThe current user's role is: ${role}.`
-                  : SYSTEM_PROMPT,
-              },
-            ],
-          },
+          systemInstruction: { parts: [{ text: systemText }] },
           contents,
           generationConfig: { temperature: 0.4, maxOutputTokens: 600 },
         }),
@@ -148,5 +135,41 @@ export async function message(req, res) {
     );
   }
 
+  return reply;
+}
+
+/**
+ * POST /api/assistant/message — legacy public endpoint kept for the standalone
+ * assistant page. Role text is cosmetic here; no private data is exposed.
+ */
+export async function message(req, res) {
+  const role = typeof req.body.role === "string" ? req.body.role.slice(0, 80) : "";
+  const systemText = role
+    ? `${SYSTEM_PROMPT}\n\nThe current user's role is: ${role}.`
+    : SYSTEM_PROMPT;
+  const reply = await generateReply(systemText, req.body.history, req.body.message);
   return res.json({ reply });
+}
+
+/**
+ * POST /api/assistant/ask — authenticated copilot endpoint. Role and identity
+ * come from the verified JWT; read-only facts are scoped to that identity
+ * before Gemini ever sees them.
+ */
+export async function ask(req, res) {
+  const auth = req.auth;
+  const role = auth?.role;
+  if (!role) {
+    throw aiProblem(401, "Authentication required", "Sign in to use Rayviq AI.", "ai_unauthorized");
+  }
+
+  const promptText = String(req.body?.message ?? "").trim().slice(0, 2000);
+  if (!promptText) {
+    throw aiProblem(400, "Validation failed", "A message is required.", "ai_empty_message");
+  }
+
+  const context = await buildAssistantContext(auth);
+  const systemText = `${SYSTEM_PROMPT}\n\nVerified session role: ${context.role}.\nVerified platform facts (use ONLY these for data questions; never invent numbers): ${context.facts}\nIf the facts above do not cover the question, say so plainly and point the user to the relevant workspace page.`;
+  const reply = await generateReply(systemText, req.body.history, promptText);
+  return res.json({ reply, role: context.role });
 }

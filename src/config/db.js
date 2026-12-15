@@ -57,6 +57,19 @@ export async function connectDb() {
 
 /** Express middleware: open (and reuse) the DB connection before route handlers. */
 export async function ensureDb(req, _res, next) {
+  if (!process.env.MONGO_URI) {
+    return next(
+      problem({
+        status: 503,
+        title: "Database not configured",
+        detail:
+          "MONGO_URI is not set on the server. Add it to the Vercel project's Environment Variables and redeploy.",
+        type: "https://rayviq.example/problems/database-not-configured",
+        code: "database_not_configured",
+        instance: req.originalUrl,
+      }),
+    );
+  }
   try {
     await connectDb();
     next();

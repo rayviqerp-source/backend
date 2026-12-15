@@ -14,7 +14,19 @@ import { problem } from "./utils/problem.js";
 export function createApp() {
   const app = express();
 
-  app.use(cors({ origin: env.corsOrigin }));
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        // Requests without an Origin header (curl, server-to-server, etc.)
+        // are not subject to browser CORS checks.
+        if (!origin) return callback(null, true);
+        if (env.corsOrigins.includes("*")) return callback(null, true);
+        const requested = origin.replace(/\/+$/, "");
+        if (env.corsOrigins.includes(requested)) return callback(null, true);
+        return callback(new Error(`Origin ${origin} is not allowed by CORS.`));
+      },
+    }),
+  );
   app.use(express.json({ limit: "8mb" }));
 
   app.get("/api/health", (_req, res) => {

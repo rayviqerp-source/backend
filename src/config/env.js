@@ -16,6 +16,24 @@ function required(key, fallback) {
   return value;
 }
 
+/**
+ * CORS allowlist. `CORS_ORIGIN` takes a single origin or a comma-separated
+ * list of origins (trailing slashes are ignored). The shipped Vercel frontend
+ * is always allowed, so a new frontend deployment does not require changing
+ * the backend's environment variables.
+ */
+function parseOrigins(value) {
+  return [...new Set(
+    value
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter(Boolean),
+  )];
+}
+
+const builtInOrigins = parseOrigins("https://frontend-gules-three-74.vercel.app");
+const configuredOrigins = parseOrigins(process.env.CORS_ORIGIN ?? "*");
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   port: Number(process.env.PORT ?? 4000),
@@ -28,7 +46,7 @@ export const env = {
     apiKey: process.env.CLOUDINARY_API_KEY ?? "",
     apiSecret: process.env.CLOUDINARY_API_SECRET ?? "",
   },
-  corsOrigin: process.env.CORS_ORIGIN ?? "*",
+  corsOrigins: [...new Set([...configuredOrigins, ...builtInOrigins])],
   /* A stored engineer GPS reading older than this is treated as stale and is
      excluded from nearest-engineer search and manual assignment. */
   locationStaleMinutes: Number(process.env.ENGINEER_LOCATION_STALE_MINUTES ?? 15),

@@ -80,3 +80,28 @@ npm run dev            # http://localhost:4000/api
 
 `GET /api/health` is the liveness probe.
 
+## Deploying to Vercel
+
+`vercel.json` routes all paths to the single Serverless Function in
+`api/index.js`, which exports the Express app. The MongoDB connection is opened
+lazily and reused across warm invocations — never at module load — so a slow or
+blocked database produces a normal API error instead of
+`500 FUNCTION_INVOCATION_FAILED`. `GET /api/health` does not touch the database.
+
+Set these in the Vercel project's **Environment Variables** (the `.env` file is
+git-ignored and is not deployed):
+
+| Variable | Needed for |
+| --- | --- |
+| `MONGO_URI` | All data endpoints. Atlas Network Access must allow Vercel's egress IPs (or `0.0.0.0/0`), otherwise connection attempts time out. |
+| `JWT_SECRET` | Signing access/refresh tokens |
+| `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | Token lifetimes (defaults: `2h`, `7d`) |
+| `CORS_ORIGIN` | Browser origins, comma-separated. The shipped Vercel frontend is allowed in code as well. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Photo uploads |
+| `GOOGLE_CLIENT_ID` | Google Sign-In |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Text assistant |
+| `MONGO_SELECTION_TIMEOUT_MS` | Optional; defaults to `8000` (below Vercel's function timeout) |
+
+If Atlas is slow from Vercel's region, raise the function timeout in
+`vercel.json` rather than increasing `MONGO_SELECTION_TIMEOUT_MS` past it.
+

@@ -8,6 +8,7 @@ import { oemCompanyRouter } from "./oemCompany.routes.js";
 import { repairCompanyRouter } from "./repairCompany.routes.js";
 import { repairRequestRouter } from "./repairRequest.routes.js";
 import { serviceRequestRouter } from "../modules/service-management/routes/serviceRequest.routes.js";
+import { engineerProfileRouter } from "../modules/service-management/routes/engineerProfile.routes.js";
 import { uploadRouter } from "./upload.routes.js";
 
 export const apiRouter = Router();
@@ -25,5 +26,7 @@ apiRouter.use("/repair-companies", repairCompanyRouter);
 apiRouter.use("/repair-requests", repairRequestRouter);
 /* New isolated OEM service-management module (additive). */
 apiRouter.use("/service", serviceRequestRouter);
+/* Engineer onboarding & Super Admin verification (additive). */
+apiRouter.use("/engineer-profiles", engineerProfileRouter);
 apiRouter.use("/uploads", uploadRouter);
 apiRouter.use("/assistant", assistantRouter);

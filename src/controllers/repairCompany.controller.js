@@ -1,5 +1,49 @@
+import { randomBytes } from "node:crypto";
 import { ServicePartner } from "../models/servicePartner.model.js";
-import { forbiddenProblem, notFoundProblem } from "../utils/problem.js";
+import { conflictProblem, forbiddenProblem, notFoundProblem } from "../utils/problem.js";
+
+/** Server-generated partner id — never derived from the company name. */
+async function nextPartnerId() {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const candidate = `SP-${randomBytes(6).toString("hex").toUpperCase()}`;
+    if (!(await ServicePartner.exists({ partnerId: candidate }))) return candidate;
+  }
+  throw new Error("Could not generate a unique service partner id.");
+}
+
+/**
+ * POST /api/repair-companies/register — vendor self-registration.
+ *
+ * Reuses the existing ServicePartner collection (the repair directory entry).
+ * A new company starts `inactive` so a Super Admin must activate it before it
+ * appears in the public directory; nothing is overwritten by the registration.
+ */
+export async function registerCompany(req, res) {
+  const ownerUserId = req.auth.subject;
+  const email = String(req.body.email ?? "").trim().toLowerCase();
+  const existing = await ServicePartner.findOne({ ownerUserId }).lean();
+  if (existing) {
+    throw conflictProblem("This account has already registered a service company.", req.originalUrl);
+  }
+
+  const company = await ServicePartner.create({
+    partnerId: await nextPartnerId(),
+    name: String(req.body.name ?? "").trim(),
+    contactName: String(req.body.contactName ?? req.auth.name ?? "").trim(),
+    phone: String(req.body.phone ?? "").trim(),
+    email,
+    city: String(req.body.city ?? "").trim(),
+    state: String(req.body.state ?? "").trim(),
+    status: "inactive",
+    since: new Date().toISOString().slice(0, 10),
+    repairSpecialities: Array.isArray(req.body.repairSpecialities) ? req.body.repairSpecialities.map(String) : [],
+    brandsServiced: Array.isArray(req.body.brandsServiced) ? req.body.brandsServiced.map(String) : [],
+    serviceModes: Array.isArray(req.body.serviceModes) ? req.body.serviceModes.map(String) : [],
+    ownerUserId,
+  });
+
+  return res.status(201).json(toCompanyView(company.toObject()));
+}
 
 /**
  * GET /api/repair-companies

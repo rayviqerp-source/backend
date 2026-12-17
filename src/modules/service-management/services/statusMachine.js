@@ -64,3 +64,13 @@ export const TERMINAL_JOB_STATUSES = ["completed", "unable_to_complete"];
 export function canTransition(from, to) {
   return (STATUS_TRANSITIONS[from] ?? []).includes(to);
 }
+
+/**
+ * An engineer may decline an assignment only before starting it. Once the job
+ * is accepted the correct outcome is `unable_to_complete`, not a silent
+ * unassignment. Declining returns the request to the review queue so a Super
+ * Admin can reassign it (the "fallback" path).
+ */
+export function canRejectOffer(from) {
+  return from === "assigned";
+}

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  acceptOffer,
   adminDashboard,
   assignEngineer,
   createRequest,
@@ -8,6 +9,8 @@ import {
   listMyJobs,
   listRequests,
   oemDashboard,
+  recommendEngineers,
+  rejectOffer,
   requestOverview,
   submitReport,
   updateJobStatus,
@@ -16,6 +19,7 @@ import {
 import { authenticate, requireRole } from "../../../middleware/auth.js";
 import {
   emailAddress,
+  isoDate,
   numberInRange,
   optionalString,
   oneOf,
@@ -24,6 +28,8 @@ import {
   validate,
 } from "../../../middleware/validate.js";
 import { forbiddenProblem } from "../../../utils/problem.js";
+import { OemCompany } from "../../../models/oemCompany.model.js";
+import { effectiveVerificationStatus } from "../../../controllers/oemCompany.controller.js";
 import { ENGINEER_JOB_STATUSES, SERVICE_STATUSES } from "../services/statusMachine.js";
 import { asyncHandler } from "../../../utils/asyncHandler.js";
 
@@ -49,6 +55,15 @@ const createRules = {
     return hasLat === hasLng ? null : "Latitude and longitude must be provided together.";
   },
   issueDescription: requiredString("Issue description", { min: 10, max: 3000 }),
+  equipmentType: oneOf("Equipment type", ["inverter", "battery", "solar_system", "other"]),
+  priority: oneOf("Priority", ["low", "medium", "high", "critical"]),
+  preferredServiceDate: isoDate("Preferred service date"),
+  requiredSkills: (value) => {
+    if (value === undefined || value === null) return null;
+    if (!Array.isArray(value)) return "Required skills must be an array.";
+    if (value.length > 20) return "At most 20 required skills are allowed.";
+    return null;
+  },
   oemCompanyId: (value) =>
     value === undefined ? null : "oemCompanyId is assigned from the authenticated session.",
   createdBy: (value) =>
@@ -71,11 +86,13 @@ const createRules = {
 };
 
 /**
- * OEM callers need a company id in their token. Legacy OEM accounts have
- * none and are denied with an explicit message instead of being guessed.
+ * OEM callers need a company id in their token (legacy OEM accounts have
+ * none) and their company must be approved by the Super Admin before it can
+ * raise service requests. Admins pass through untouched.
  */
-function requireOemIdentity(req, _res, next) {
-  if (req.auth?.role === "oem" && !req.auth.oemCompanyId) {
+async function requireOemIdentity(req, _res, next) {
+  if (req.auth?.role !== "oem") return next();
+  if (!req.auth.oemCompanyId) {
     return next(
       forbiddenProblem(
         "This OEM account has no company identity. Migrate the account before creating service requests.",
@@ -83,7 +100,20 @@ function requireOemIdentity(req, _res, next) {
       ),
     );
   }
-  return next();
+  try {
+    const company = await OemCompany.findOne({ companyId: req.auth.oemCompanyId }).lean();
+    if (company && effectiveVerificationStatus(company) !== "approved") {
+      return next(
+        forbiddenProblem(
+          `This OEM company is ${effectiveVerificationStatus(company)} and cannot use service operations until a RAYVIQ Super Admin approves it.`,
+          req.originalUrl,
+        ),
+      );
+    }
+    return next();
+  } catch (error) {
+    return next(error);
+  }
 }
 
 serviceRequestRouter.use(authenticate);
@@ -143,11 +173,37 @@ serviceRequestRouter.get(
   asyncHandler(findNearestEngineers),
 );
 
+/** Ranked shortlist by skill / availability / workload / distance.
+    Engineer selection is a RAYVIQ Super Admin operation — OEM/Vendor has no
+    access to this capability (matching the removed OEM nav entry). */
+serviceRequestRouter.get(
+  "/requests/:requestId/recommended-engineers",
+  requireRole("admin"),
+  asyncHandler(recommendEngineers),
+);
+
 serviceRequestRouter.post(
   "/requests/:requestId/assign",
   requireRole("admin"),
   validate({ engineerUserId: requiredString("Engineer user id", { min: 2, max: 120 }) }),
   asyncHandler(assignEngineer),
+);
+
+/** Assigned engineer accepts or declines the assignment offer. */
+serviceRequestRouter.post(
+  "/requests/:requestId/accept",
+  requireRole("engineer"),
+  validate({ remarks: optionalString("Remarks", { max: 1000 }) }),
+  asyncHandler(acceptOffer),
+);
+serviceRequestRouter.post(
+  "/requests/:requestId/reject-offer",
+  requireRole("engineer"),
+  validate({
+    reason: optionalString("Reason", { max: 1000 }),
+    remarks: optionalString("Remarks", { max: 1000 }),
+  }),
+  asyncHandler(rejectOffer),
 );
 
 /** Assigned engineer submits / updates the repair report (photos uploaded here). */

@@ -28,6 +28,8 @@ const servicePartnerSchema = new mongoose.Schema(
     image: { type: String, default: "" },
     /* Hosted URL (or data URL in the local demo) of the company logo */
     logoUrl: { type: String, default: "" },
+    /** Authenticated vendor account that self-registered this company. */
+    ownerUserId: { type: String, index: true, sparse: true, trim: true },
   },
   { timestamps: true, collection: "service_partners" },
 );

@@ -72,6 +72,22 @@ const serviceRequestSchema = new mongoose.Schema(
     issueDescription: { type: String, required: true, trim: true, minlength: 10, maxlength: 3000 },
     attachments: { type: [String], default: [] },
 
+    /** Equipment family being serviced (inverter is the historic default). */
+    equipmentType: {
+      type: String,
+      enum: ["inverter", "battery", "solar_system", "other"],
+      default: "inverter",
+    },
+    priority: {
+      type: String,
+      enum: ["low", "medium", "high", "critical"],
+      default: "medium",
+      index: true,
+    },
+    /** Technical skills the OEM expects; fed into engineer matching. */
+    requiredSkills: { type: [String], default: [] },
+    preferredServiceDate: { type: Date },
+
     status: {
       type: String,
       required: true,

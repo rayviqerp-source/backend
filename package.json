@@ -11,7 +11,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --env-file-if-exists=.env.local --watch-path=src src/server.js",
-    "seed": "node scripts/seed.js"
+    "seed": "node scripts/seed.js",
+    "test": "node --test tests"
   },
   "dependencies": {
     "cloudinary": "^2.5.1",

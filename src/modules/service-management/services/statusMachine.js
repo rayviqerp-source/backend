@@ -28,7 +28,7 @@ export const STATUS_TRANSITIONS = {
   accepted: ["on_the_way", "unable_to_complete"],
   on_the_way: ["reached_location", "unable_to_complete"],
   reached_location: ["work_in_progress", "unable_to_complete"],
-  work_in_progress: ["completed", "unable_to_complete"],
+  work_in_progress: ["report_submitted", "completed", "unable_to_complete"],
   in_progress: ["report_submitted", "completed", "cancelled", "unable_to_complete"],
   report_submitted: ["completed", "in_progress"],
   completed: [],

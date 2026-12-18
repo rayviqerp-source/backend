@@ -7,11 +7,14 @@ import {
   findNearestEngineers,
   getRequest,
   listMyJobs,
+  listMyReports,
+  listReports,
   listRequests,
   oemDashboard,
   recommendEngineers,
   rejectOffer,
   requestOverview,
+  reviewReport,
   submitReport,
   updateJobStatus,
   updateStatus,
@@ -159,6 +162,20 @@ serviceRequestRouter.get(
   asyncHandler(listMyJobs),
 );
 
+/** Engineer report history (review state included). */
+serviceRequestRouter.get(
+  "/requests/my-reports",
+  requireRole("engineer"),
+  asyncHandler(listMyReports),
+);
+
+/** Admin report review queue: engineer reports waiting to reach the OEM. */
+serviceRequestRouter.get(
+  "/requests/reports",
+  requireRole("admin"),
+  asyncHandler(listReports),
+);
+
 serviceRequestRouter.get(
   "/requests/:requestId",
   requireRole("oem", "admin"),
@@ -232,6 +249,17 @@ serviceRequestRouter.patch(
       value === undefined ? null : "The engineer is taken from the authenticated session.",
   }),
   asyncHandler(updateJobStatus),
+);
+
+/** Admin reviews an engineer report and forwards it to the OEM (or rework). */
+serviceRequestRouter.patch(
+  "/requests/:requestId/report-review",
+  requireRole("admin"),
+  validate({
+    decision: oneOf("Decision", ["forward", "rework"]),
+    remarks: optionalString("Remarks", { max: 1000 }),
+  }),
+  asyncHandler(reviewReport),
 );
 
 /** Only Admin changes the intake status. */

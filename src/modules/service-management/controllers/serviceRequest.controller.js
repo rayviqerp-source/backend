@@ -182,12 +182,13 @@ export async function listRequests(req, res) {
     ServiceRequest.countDocuments(filter),
   ]);
 
+  const views = await viewsWithDetails(docs);
   return res.json({
     count: docs.length,
     total,
     page,
     totalPages: Math.ceil(total / limit),
-    requests: await viewsWithDetails(docs),
+    requests: isAdmin ? views : views.map(maskUnforwardedReport),
   });
 }
 
@@ -200,7 +201,9 @@ export async function getRequest(req, res) {
     throw notFoundProblem("Service request not found.", req.originalUrl);
   }
 
-  return res.json(await viewWithEngineer(doc));
+  const view = await viewWithEngineer(doc);
+  /* The OEM receives the report only after RAYVIQ forwards it. */
+  return res.json(req.auth.role === "admin" ? view : maskUnforwardedReport(view));
 }
 
 /** PATCH /api/service/requests/:requestId/status — Admin only. */
@@ -512,6 +515,7 @@ export async function submitReport(req, res) {
   }
 
   const now = new Date();
+  const fromStatus = doc.status;
   doc.report = {
     engineerUserId,
     diagnosis,
@@ -522,7 +526,28 @@ export async function submitReport(req, res) {
     photos,
     submittedAt: doc.report?.submittedAt ?? now,
     updatedAt: now,
+    /* Every (re)submission goes back to the RAYVIQ review queue. */
+    reviewStatus: "submitted",
+    reviewedBy: undefined,
+    reviewedAt: undefined,
+    reviewRemarks: undefined,
+    forwardedAt: undefined,
   };
+
+  /* The report hands the job to RAYVIQ for review — never straight to the OEM. */
+  if (["accepted", "on_the_way", "reached_location", "work_in_progress", "in_progress"].includes(fromStatus)) {
+    doc.status = "report_submitted";
+    doc.timeline.push({
+      at: now,
+      fromStatus,
+      status: "report_submitted",
+      remarks: "Service report submitted for RAYVIQ review",
+      actor: req.auth.name || req.auth.subject,
+      actorUserId: engineerUserId,
+      actorRole: "engineer",
+    });
+  }
+
   /* Older records predate required-field rules; validate only what we write. */
   await doc.save({ validateModifiedOnly: true });
 
@@ -770,6 +795,119 @@ async function applyEngineerStatus(req, res, to, remarks) {
         { $set: { availability: "available" } },
       );
     }
+  }
+
+  return res.json(await viewWithEngineer(updated));
+}
+
+/* ---------------- Phase 9b — report review & forwarding to OEM ---------------- */
+
+/**
+ * An OEM only receives a report after the RAYVIQ Super Admin forwards it.
+ * Reports without a reviewStatus predate the workflow and stay visible.
+ */
+function maskUnforwardedReport(view) {
+  const report = view.report;
+  if (report?.reviewStatus && !["forwarded", "approved"].includes(report.reviewStatus)) {
+    return { ...view, report: null, reportPendingReview: true };
+  }
+  return view;
+}
+
+/** GET /api/service/requests/reports — Admin report review queue. */
+export async function listReports(req, res) {
+  const filter = { report: { $ne: null } };
+  if (req.query.reviewStatus) filter["report.reviewStatus"] = String(req.query.reviewStatus).trim();
+
+  const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1);
+  const limitRaw = Number.parseInt(String(req.query.limit ?? "50"), 10) || 50;
+  const limit = Math.min(200, Math.max(1, limitRaw));
+
+  const [docs, total] = await Promise.all([
+    ServiceRequest.find(filter)
+      .sort({ "report.submittedAt": -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    ServiceRequest.countDocuments(filter),
+  ]);
+
+  return res.json({
+    count: docs.length,
+    total,
+    page,
+    totalPages: Math.ceil(total / limit),
+    requests: await viewsWithDetails(docs),
+  });
+}
+
+/** GET /api/service/requests/my-reports — the assigned engineer's reports. */
+export async function listMyReports(req, res) {
+  const docs = await ServiceRequest.find({
+    assignedEngineerId: req.auth.subject,
+    report: { $ne: null },
+  })
+    .sort({ "report.submittedAt": -1 })
+    .limit(100)
+    .lean();
+
+  return res.json({ count: docs.length, requests: await viewsWithDetails(docs) });
+}
+
+/**
+ * PATCH /api/service/requests/:requestId/report-review — Admin only.
+ * `forward` sends the report to the OEM (request completed); `rework` returns
+ * it to the engineer with a required reason.
+ */
+export async function reviewReport(req, res) {
+  const decision = String(req.body?.decision ?? "").trim().toLowerCase();
+  const remarks = String(req.body?.remarks ?? "").trim();
+  if (!["forward", "rework"].includes(decision)) {
+    throw unprocessableProblem("decision must be 'forward' or 'rework'.", req.originalUrl);
+  }
+  if (decision === "rework" && !remarks) {
+    throw unprocessableProblem("A rework reason is required.", req.originalUrl);
+  }
+
+  const doc = await ServiceRequest.findOne({ requestId: req.params.requestId });
+  if (!doc) throw notFoundProblem("Service request not found.", req.originalUrl);
+  if (!doc.report) throw unprocessableProblem("This request has no submitted report.", req.originalUrl);
+
+  const now = new Date();
+  const fromStatus = doc.status;
+  const nextStatus = decision === "forward" ? "completed" : "in_progress";
+
+  const updated = await ServiceRequest.findOneAndUpdate(
+    { requestId: doc.requestId, __v: doc.__v },
+    {
+      $set: {
+        "report.reviewStatus": decision === "forward" ? "forwarded" : "needs_rework",
+        "report.reviewedBy": req.auth.subject,
+        "report.reviewedAt": now,
+        "report.reviewRemarks": remarks,
+        ...(decision === "forward" ? { "report.forwardedAt": now } : {}),
+        status: nextStatus,
+      },
+      $push: {
+        timeline: {
+          at: now,
+          fromStatus,
+          status: nextStatus,
+          remarks:
+            decision === "forward"
+              ? `Service report forwarded to OEM${remarks ? `: ${remarks}` : ""}`
+              : `Service report sent back for rework: ${remarks}`,
+          actor: req.auth.name || req.auth.subject,
+          actorUserId: req.auth.subject,
+          actorRole: "admin",
+        },
+      },
+      $inc: { __v: 1 },
+    },
+    { new: true },
+  );
+  if (!updated) {
+    throw conflictProblem("This request was changed by another user; retry.", req.originalUrl);
   }
 
   return res.json(await viewWithEngineer(updated));

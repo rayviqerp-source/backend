@@ -148,6 +148,16 @@ const serviceRequestSchema = new mongoose.Schema(
         ],
         submittedAt: Date,
         updatedAt: Date,
+        /* RAYVIQ Super Admin review before the OEM receives the report. */
+        reviewStatus: {
+          type: String,
+          enum: ["submitted", "forwarded", "needs_rework", "approved"],
+          default: "submitted",
+        },
+        reviewedBy: String,
+        reviewedAt: Date,
+        reviewRemarks: String,
+        forwardedAt: Date,
       },
       default: null,
     },

@@ -94,7 +94,31 @@ Workload is read from active `service_requests`, never from a client value.
 
 ---
 
-## 5. Vendor self-registration
+## 5. Service completion reports: engineer → RAYVIQ → OEM
+
+The assigned engineer submits the report (`PUT /service/requests/:id/report`,
+unchanged contract). On submission the request moves to `report_submitted`
+and the report's `reviewStatus` becomes `submitted`. The OEM does **not** see
+the report yet.
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/service/requests/my-reports` | engineer | The signed-in engineer's report history with review state. |
+| `GET` | `/api/service/requests/reports` | admin | Review queue. Filter `reviewStatus`: `submitted`, `needs_rework`, `forwarded`. |
+| `PATCH` | `/api/service/requests/:requestId/report-review` | admin | `{ decision: "forward" \| "rework", remarks }`. |
+
+- `forward` → `reviewStatus: "forwarded"`, `forwardedAt`, request `completed`;
+  the OEM can now read the report.
+- `rework` → `reviewStatus: "needs_rework"`, request back to `in_progress`;
+  remarks are required and the engineer resubmits.
+- A report whose `reviewStatus` exists but is not forwarded/approved is masked
+  (`report: null`, `reportPendingReview: true`) for OEM callers on
+  `GET /service/requests` and `GET /service/requests/:id`. Legacy reports
+  without a review status stay visible.
+
+---
+
+## 6. Vendor self-registration
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
